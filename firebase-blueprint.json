@@ -1,0 +1,236 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private root marker document for an authenticated user workspace (stores zero PII).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated Firebase UID owning this workspace."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["ownerId", "createdAt", "updatedAt"]
+    },
+    "LibraryItem": {
+      "title": "LibraryItem",
+      "description": "Persistent modular asset or character configuration record across 7 studio categories.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique stable identifier for the library item."
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["face", "head", "hair", "clothing", "accessory", "body", "character"],
+          "description": "Target modular library category."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Display name chosen by the user or preset."
+        },
+        "locked": {
+          "type": "boolean",
+          "description": "Protection lock flag preventing accidental overwrite or deletion."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["builtin", "user", "imported"],
+          "description": "Origin of the library item."
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "description": "Schema version of the modular payload."
+        },
+        "payload": {
+          "type": "object",
+          "description": "Structured native map containing category-specific geometry, appearance, fitting, and asset reference configs."
+        },
+        "assetIds": {
+          "type": "array",
+          "description": "Bounded list of binary asset IDs referenced by this library item."
+        },
+        "thumbnailDataUrl": {
+          "type": "string",
+          "maxLength": 150000,
+          "description": "Optional compact PNG data URL preview thumbnail."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "category",
+        "name",
+        "locked",
+        "source",
+        "schemaVersion",
+        "payload",
+        "assetIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AssetChunk": {
+      "title": "AssetChunk",
+      "description": "Chunked binary asset storage (GLB meshes, PNG textures) staying safely under Firestore's 1MB document limit.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique chunk document ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "assetId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Logical asset identifier shared across ordered chunks."
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "MIME type of the binary asset."
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Original filename of the binary asset."
+        },
+        "byteLength": {
+          "type": "integer",
+          "description": "Total byte size of the complete reconstructed binary asset."
+        },
+        "chunkIndex": {
+          "type": "integer",
+          "description": "Zero-based index of this chunk."
+        },
+        "totalChunks": {
+          "type": "integer",
+          "description": "Total number of chunks for this assetId."
+        },
+        "dataB64": {
+          "type": "string",
+          "maxLength": 600000,
+          "description": "Base64-encoded binary slice."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "assetId",
+        "mimeType",
+        "fileName",
+        "byteLength",
+        "chunkIndex",
+        "totalChunks",
+        "dataB64",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudioAppState": {
+      "title": "StudioAppState",
+      "description": "User's active studio state pointer (selected character, active studio session state map).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Fixed state slot ID (studio_session)."
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "payload": {
+          "type": "object",
+          "description": "Native map holding active character selection and modular session preferences."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["id", "ownerId", "payload", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Per-user workspace root document; must exist before subcollection writes."
+    },
+    "/users/{userId}/libraryItems/{itemId}": {
+      "schema": { "$ref": "#/entities/LibraryItem" },
+      "description": "All persistent modular items across the 7 studio libraries."
+    },
+    "/users/{userId}/assetChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/AssetChunk" },
+      "description": "Base64-chunked binary assets (GLB hair, head, outfit, textures) linked to library items."
+    },
+    "/users/{userId}/appState/{stateId}": {
+      "schema": { "$ref": "#/entities/StudioAppState" },
+      "description": "Persistent active selection and workspace session state for the signed-in user."
+    }
+  }
+}

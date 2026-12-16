@@ -1,0 +1,22 @@
+{
+  "characterId": "char-1797415443695-nfzuz",
+  "outfitStyle": "vintage_plaid_streetwear",
+  "outfitFitting": {
+    "shirtOversize": 1,
+    "shirtLength": 1,
+    "sleeveSpread": 1,
+    "jeansBaggy": 1,
+    "hemStack": 0,
+    "shoeScale": 1
+  },
+  "accessories": {
+    "clips": false,
+    "bows": false,
+    "flowers": false,
+    "headband": false,
+    "bonnet": false,
+    "hat": false,
+    "headphones": false
+  },
+  "updatedAt": 1797415452395
+}

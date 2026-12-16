@@ -1,0 +1,337 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwnerPath(userId) {
+      return isVerifiedUser() && userId == request.auth.uid;
+    }
+
+    function hasParentUser(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidCategory(category) {
+      return category in ['face', 'head', 'hair', 'clothing', 'accessory', 'body', 'character'];
+    }
+
+    function isValidSource(source) {
+      return source in ['builtin', 'user', 'imported'];
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validators
+    // -------------------------------------------------------------------------
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll(['ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAssetIdList(list) {
+      return list is list
+        && list.size() <= 32
+        && (list.size() == 0 || (list[0] is string && isValidId(list[0])));
+    }
+
+    function isValidLibraryItem(data, userId, itemId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'category',
+          'name',
+          'locked',
+          'source',
+          'schemaVersion',
+          'payload',
+          'assetIds',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'category',
+          'name',
+          'locked',
+          'source',
+          'schemaVersion',
+          'payload',
+          'assetIds',
+          'thumbnailDataUrl',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == itemId
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidCategory(data.category)
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 160
+        && data.locked is bool
+        && isValidSource(data.source)
+        && data.schemaVersion is int
+        && data.schemaVersion >= 1
+        && data.schemaVersion <= 100
+        && data.payload is map
+        && data.payload.keys().size() <= 40
+        && isValidAssetIdList(data.assetIds)
+        && (!('thumbnailDataUrl' in data) || (data.thumbnailDataUrl is string && data.thumbnailDataUrl.size() <= 150000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAssetChunk(data, userId, chunkId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'assetId',
+          'mimeType',
+          'fileName',
+          'byteLength',
+          'chunkIndex',
+          'totalChunks',
+          'dataB64',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'assetId',
+          'mimeType',
+          'fileName',
+          'byteLength',
+          'chunkIndex',
+          'totalChunks',
+          'dataB64',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == chunkId
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.assetId)
+        && data.mimeType is string
+        && data.mimeType.size() >= 1
+        && data.mimeType.size() <= 128
+        && data.fileName is string
+        && data.fileName.size() >= 1
+        && data.fileName.size() <= 200
+        && data.byteLength is int
+        && data.byteLength >= 0
+        && data.byteLength <= 104857600
+        && data.chunkIndex is int
+        && data.chunkIndex >= 0
+        && data.chunkIndex <= 200
+        && data.totalChunks is int
+        && data.totalChunks >= 1
+        && data.totalChunks <= 200
+        && data.chunkIndex < data.totalChunks
+        && data.dataB64 is string
+        && data.dataB64.size() <= 600000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudioAppState(data, userId, stateId) {
+      return stateId == 'studio_session'
+        && data.keys().hasAll(['id', 'ownerId', 'payload', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'payload', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == stateId
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.payload is map
+        && data.payload.keys().size() <= 30
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isOwnerPath(userId)
+        && isValidId(userId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if false;
+
+      allow create: if isOwnerPath(userId)
+        && isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwnerPath(userId)
+        && isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt']);
+
+      allow delete: if false;
+
+      // Subcollection 1: All 7 Modular Libraries
+      match /libraryItems/{itemId} {
+        allow get: if isOwnerPath(userId)
+          && isValidId(itemId)
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if isOwnerPath(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isOwnerPath(userId)
+          && isValidId(itemId)
+          && isValidLibraryItem(incoming(), userId, itemId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId);
+
+        allow update: if isOwnerPath(userId)
+          && isValidId(itemId)
+          && isValidLibraryItem(incoming(), userId, itemId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().category == existing().category
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action 1: Explicitly toggle lock/unlock state
+            (
+              incoming().locked != existing().locked
+              && incoming().diff(existing()).affectedKeys().hasOnly(['locked', 'updatedAt'])
+            )
+            ||
+            // Action 2: Modify unlocked library item content
+            (
+              existing().locked == false
+              && incoming().locked == existing().locked
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'name',
+                'source',
+                'schemaVersion',
+                'payload',
+                'assetIds',
+                'thumbnailDataUrl',
+                'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isOwnerPath(userId)
+          && isValidId(itemId)
+          && existing().ownerId == request.auth.uid
+          && existing().locked == false;
+      }
+
+      // Subcollection 2: Chunked Binary Assets (GLB & PNG textures)
+      match /assetChunks/{chunkId} {
+        allow get: if isOwnerPath(userId)
+          && isValidId(chunkId)
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if isOwnerPath(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isOwnerPath(userId)
+          && isValidId(chunkId)
+          && isValidAssetChunk(incoming(), userId, chunkId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId);
+
+        allow update: if isOwnerPath(userId)
+          && isValidId(chunkId)
+          && isValidAssetChunk(incoming(), userId, chunkId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().assetId == existing().assetId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'mimeType',
+            'fileName',
+            'byteLength',
+            'chunkIndex',
+            'totalChunks',
+            'dataB64',
+            'updatedAt'
+          ]);
+
+        allow delete: if isOwnerPath(userId)
+          && isValidId(chunkId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // Subcollection 3: Active Studio Session Pointer
+      match /appState/{stateId} {
+        allow get: if isOwnerPath(userId)
+          && isValidId(stateId)
+          && stateId == 'studio_session'
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if false;
+
+        allow create: if isOwnerPath(userId)
+          && isValidId(stateId)
+          && isValidStudioAppState(incoming(), userId, stateId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId);
+
+        allow update: if isOwnerPath(userId)
+          && isValidId(stateId)
+          && isValidStudioAppState(incoming(), userId, stateId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'updatedAt']);
+
+        allow delete: if isOwnerPath(userId)
+          && isValidId(stateId)
+          && stateId == 'studio_session'
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}
